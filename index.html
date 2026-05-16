@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <!-- Evita que o utilizador faça zoom acidentalmente no telemóvel -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Galaxy Guica</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        body { background: #020205; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; font-family: 'Courier New', monospace; color: white; }
+        
+        #gameContainer { position: relative; width: 100vw; height: 100vh; max-width: 600px; max-height: 700px; display: flex; justify-content: center; align-items: center; }
+        canvas { border: 4px solid #00ffcc; box-shadow: 0 0 30px rgba(0, 255, 204, 0.4); width: 100%; height: 100%; background: black; }
+        
+        /* Menus */
+        .menu-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; background: rgba(2, 2, 5, 0.95); display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; text-align: center; }
+        h1 { color: #00ffcc; font-size: 28px; margin-bottom: 20px; text-shadow: 0 0 10px rgba(0,255,204,0.6); }
+        h2 { color: #ff3355; font-size: 24px; margin-bottom: 20px; }
+        h3 { color: #ffcc00; margin-bottom: 15px; }
+        input { background: #111122; border: 2px solid #00ffcc; color: white; padding: 10px 15px; font-size: 18px; font-family: inherit; text-align: center; outline: none; margin-bottom: 20px; width: 80%; max-width: 250px; text-transform: uppercase; }
+        
+        .btn-group { display: flex; flex-direction: column; gap: 15px; width: 80%; max-width: 250px; }
+        button { background: #00ffcc; border: none; color: #020205; padding: 12px 20px; font-size: 16px; font-weight: bold; font-family: inherit; cursor: pointer; transition: 0.2s; box-shadow: 0 0 15px rgba(0,255,204,0.3); width: 100%; }
+        button:hover { background: white; }
+        button.secondary { background: #ff3355; color: white; }
+        
+        .ranking-table { width: 100%; max-width: 450px; margin: 15px 0; border-collapse: collapse; font-size: 12px; }
+        .ranking-table th { color: #ffcc00; border-bottom: 2px solid #ffcc00; padding: 6px; }
+        .ranking-table td { padding: 5px; border-bottom: 1px solid #222244; }
+        .current-player { color: #00ffcc; font-weight: bold; }
+        .hide { display: none !important; }
+
+        /* --- CONTROLOS MÓVEIS (VIRTUAIS) --- */
+        .mobile-btn { position: absolute; z-index: 5; background: rgba(255, 255, 255, 0.07); border: 2px solid rgba(0, 255, 204, 0.2); border-radius: 50%; width: 70px; height: 70px; display: flex; justify-content: center; align-items: center; font-size: 24px; color: rgba(0, 255, 204, 0.5); touch-action: none; }
+        .mobile-btn:active { background: rgba(0, 255, 204, 0.3); color: white; border-color: #00ffcc; }
+        
+        #btnLeft { bottom: 30px; left: 20px; }
+        #btnRight { bottom: 30px; left: 105px; }
+        #btnShoot { bottom: 30px; right: 20px; width: 85px; height: 85px; font-size: 16px; font-weight: bold; color: rgba(255, 51, 85, 0.6); border-color: rgba(255, 51, 85, 0.3); }
+        #btnShoot:active { background: rgba(255, 51, 85, 0.4); border-color: #ff3355; color: white; }
+        #btnPause { top: 15px; right: 15px; width: 40px; height: 40px; border-radius: 5px; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <!-- Botões Virtuais para Telemóvel -->
+    <div id="btnLeft" class="mobile-btn">◀</div>
+    <div id="btnRight" class="mobile-btn">▶</div>
+    <div id="btnShoot" class="mobile-btn">FOGO</div>
+    <div id="btnPause" class="mobile-btn">||</div>
+
+    <!-- Menu Inicial -->
+    <div id="startScreen" class="menu-overlay">
+        <h1>GALAXY GUICA</h1>
+        <p style="margin-bottom: 25px; color: #aaa; font-size: 14px;">Insira o seu nome de piloto:</p>
+        <input type="text" id="playerNameInput" maxlength="10" placeholder="PILOTO" value="PILOTO">
+        <button id="startBtn">INICIAR MISSÃO</button>
+    </div>
+
+    <!-- Menu de Pausa -->
+    <div id="pauseScreen" class="menu-overlay hide">
+        <h1>PAUSA</h1>
+        <div class="btn-group">
+            <button id="resumeBtn">RETOMAR</button>
+            <button id="pauseRestartBtn" class="secondary">REINICIAR</button>
+            <button id="pauseMenuBtn" style="background:#555; color:white;">SAIR</button>
+        </div>
+    </div>
+
+    <!-- Fim de Jogo e Ranking -->
+    <div id="gameOverScreen" class="menu-overlay hide">
+        <h2>FIM DE MISSÃO</h2>
+        <p id="finalScoreText" style="font-size: 14px; margin-bottom: 15px;"></p>
+        <h3>🏆 TOP 10 PILOTOS 🏆</h3>
+        <table class="ranking-table">
+            <thead>
+                <tr><th>POS</th><th>PILOTO</th><th>PONTOS</th><th>NÍVEL</th></tr>
+            </thead>
+            <tbody id="leaderboardBody"></tbody>
+        </table>
+        <div class="btn-group" style="flex-direction: row; width: 100%; max-width: 320px;">
+            <button id="restartBtn">REPETIR</button>
+            <button id="backToMenuBtn" class="secondary">MENU</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas" width="600" height="700"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// Estado do Jogo
+let score = 0, lives = 3, level = 1;
+let gameOver = false, gameActive = false, isPaused = false;
+let playerName = "PILOTO";
+const keys = {};
+
+const levelColors = [
+    { bottom: "#050515", border: "#00ffcc" },
+    { bottom: "#150515", border: "#ff00ff" },
+    { bottom: "#150505", border: "#ff3300" },
+    { bottom: "#051505", border: "#33ff33" }
+];
+
+const player = { x: 275, y: 630, w: 50, h: 50, speed: 7, cooldown: 0, powerUpTimer: 0 };
+let lasers = [], enemies = [], stars = [], powerUps = [], particles = [], enemyLasers = [], boss = null;
+let enemyDirection = 1, enemySpeedX = 1.5, enemyDropY = 15;
+
+// Inicializar Estrelas
+for (let i = 0; i < 40; i++) {
+    stars.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, size: Math.random() * 2 + 1, speed: Math.random() * 3 + 0.5 });
+}
+
+function createExplosion(x, y, color, count = 15) {
+    for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 4 + 1;
+        particles.push({ x: x, y: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, size: Math.random() * 3 + 1, color: color, alpha: 1, decay: Math.random() * 0.025 + 0.02 });
+    }
+}
+
+function spawnEnemies() {
+    if (boss) return;
+    const rows = 4, cols = 8, spacingX = 55, spacingY = 45;
+    const offsetX = (canvas.width - (cols * spacingX)) / 2;
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            enemies.push({ x: offsetX + (c * spacingX), y: 90 + (r * spacingY), w: 35, h: 30, rowType: r });
+        }
+    }
+}
+
+function spawnBoss() {
+    enemies.length = 0;
+    let bossTier = Math.floor(level / 5);
+    boss = {
+        x: canvas.width / 2 - 60, y: -80, targetY: 110, w: 120, h: 70,
+        hp: 15 + (bossTier * 5), maxHp: 15 + (bossTier * 5),
+        speedX: 2.2 + (bossTier * 0.4), direction: 1, shootCooldown: 0,
+        bulletSpeed: 2.5 + (bossTier * 0.8) 
+    };
+}
+
+// Controlos físicos (Teclado PC)
+window.addEventListener("keydown", e => {
+    if (e.code === "Escape" && gameActive && !gameOver) { togglePause(); return; }
+    if (gameActive && !isPaused) keys[e.code] = true;
+});
+window.addEventListener("keyup", e => { keys[e.code] = false; });
+
+// Mapeamento dos botões virtuais (Mobile)
+const setupMobileButton = (elementId, keyCode) => {
+    const btn = document.getElementById(elementId);
+    
+    // Suporte para Toque (Mobile)
+    btn.addEventListener("touchstart", (e) => { e.preventDefault(); if (gameActive && !isPaused) keys[keyCode] = true; });
+    btn.addEventListener("touchend", (e) => { e.preventDefault(); keys[keyCode] = false; });
+    
+    // Suporte para Rato (Apenas para testar no PC)
+    btn.addEventListener("mousedown", () => { if (gameActive && !isPaused) keys[keyCode] = true; });
+    btn.addEventListener("mouseup", () => { keys[keyCode] = false; });
+    btn.addEventListener("mouseleave", () => { keys[keyCode] = false; });
+};
+
+setupMobileButton("btnLeft", "ArrowLeft");
+setupMobileButton("btnRight", "ArrowRight");
+setupMobileButton("btnShoot", "Space");
+
+document.getElementById("btnPause").addEventListener("click", () => { if (gameActive && !gameOver) togglePause(); });
+document.getElementById("btnPause").addEventListener("touchstart", (e) => { e.preventDefault(); if (gameActive && !gameOver) togglePause(); });
+
+function togglePause() {
+    isPaused = !isPaused;
+    if (isPaused) document.getElementById("pauseScreen").classList.remove("hide");
+    else {
+        document.getElementById("pauseScreen").classList.add("hide");
+        Object.keys(keys).forEach(k => keys[k] = false);
+    }
+}
+
+// Ranking Local (A preparar para o banco de dados online no futuro)
+function getLeaderboard() { const data = localStorage.getItem("galaxy_leaderboard"); return data ? JSON.parse(data) : []; }
+function saveScore(name, finalScore, finalLevel) {
+    let leaderboard = getLeaderboard();
+    leaderboard.push({ name: name.toUpperCase(), score: finalScore, level: finalLevel });
+    leaderboard.sort((a, b) => b.score - a.score);
+    localStorage.setItem("galaxy_leaderboard", JSON.stringify(leaderboard.slice(0, 10)));
+}
+function updateLeaderboardUI() {
+    const leaderboard = getLeaderboard(); const tbody = document.getElementById("leaderboardBody"); tbody.innerHTML = "";
+    for (let i = 0; i < 10; i++) {
+        const row = document.createElement("tr");
+        if (leaderboard[i]) {
+            if (leaderboard[i].name === playerName.toUpperCase() && leaderboard[i].score === score && leaderboard[i].level === level) row.className = "current-player";
+            row.innerHTML = `<td>${i + 1}</td><td>${leaderboard[i].name}</td><td>${leaderboard[i].score}</td><td>${leaderboard[i].level}</td>`;
+        } else { row.innerHTML = `<td>${i + 1}</td><td>---</td><td>0</td><td>-</td>`; }
+        tbody.appendChild(row);
+    }
+}
+
+// Navegação de Menus
+document.getElementById("startBtn").addEventListener("click", () => {
+    const inputName = document.getElementById("playerNameInput").value.trim();
+    playerName = inputName ? inputName : "PILOTO";
+    document.getElementById("startScreen").classList.add("hide");
+    resetGame(); gameActive = true;
+});
+document.getElementById("resumeBtn").addEventListener("click", () => { togglePause(); });
+document.getElementById("pauseRestartBtn").addEventListener("click", () => { togglePause(); resetGame(); });
+document.getElementById("restartBtn").addEventListener("click", () => { document.getElementById("gameOverScreen").classList.add("hide"); resetGame(); gameActive = true; });
+document.getElementById("pauseMenuBtn").addEventListener("click", () => { document.getElementById("pauseScreen").classList.add("hide"); isPaused = false; gameActive = false; document.getElementById("startScreen").classList.remove("hide"); });
+document.getElementById("backToMenuBtn").addEventListener("click", () => { document.getElementById("gameOverScreen").classList.add("hide"); gameActive = false; document.getElementById("startScreen").classList.remove("hide"); });
+
+function resetGame() {
+    score = 0; lives = 3; level = 1; gameOver = false; isPaused = false;
+    player.x = canvas.width / 2 - 25; player.powerUpTimer = 0; player.cooldown = 0;
+    lasers = []; enemies = []; powerUps = []; particles = []; enemyLasers = []; boss = null;
+    enemyDirection = 1; enemySpeedX = 1.5;
+    canvas.style.borderColor = levelColors[0].border;
+    spawnEnemies();
+}
+
+function triggerGameOver() {
+    gameOver = true; gameActive = false;
+    saveScore(playerName, score, level); updateLeaderboardUI();
+    document.getElementById("finalScoreText").innerText = `${playerName}: Nível ${level} | ${score} Pts`;
+    document.getElementById("gameOverScreen").classList.remove("hide");
+}
+
+// Lógica
+function update() {
+    if (!gameActive || gameOver || isPaused) return;
+
+    if (keys["ArrowLeft"] && player.x > 0) player.x -= player.speed;
+    if (keys["ArrowRight"] && player.x < canvas.width - player.w) player.x += player.speed;
+    if (player.powerUpTimer > 0) player.powerUpTimer--;
+
+    if (player.cooldown > 0) player.cooldown--;
+    if (keys["Space"] && player.cooldown === 0) {
+        if (player.powerUpTimer > 0) {
+            lasers.push({ x: player.x + 5, y: player.y + 10, w: 4, h: 15, speed: 11 });
+            lasers.push({ x: player.x + player.w - 9, y: player.y + 10, w: 4, h: 15, speed: 11 });
+        } else {
+            lasers.push({ x: player.x + player.w / 2 - 2, y: player.y, w: 4, h: 15, speed: 10 });
+        }
+        player.cooldown = 11;
+    }
+
+    stars.forEach(star => { star.y += star.speed; if (star.y > canvas.height) star.y = 0; });
+
+    for (let i = lasers.length - 1; i >= 0; i--) { lasers[i].y -= lasers[i].speed; if (lasers[i].y < 0) lasers.splice(i, 1); }
+
+    for (let i = enemyLasers.length - 1; i >= 0; i--) {
+        let el = enemyLasers[i]; el.y += el.speed;
+        if (el.x < player.x + player.w && el.x + el.r*2 > player.x && el.y < player.y + player.h && el.y + el.r*2 > player.y) {
+            createExplosion(player.x + player.w/2, player.y + player.h/2, "#ff3355", 25);
+            lives--; enemyLasers.splice(i, 1);
+            if (lives <= 0) triggerGameOver();
+            continue;
+        }
+        if (el.y > canvas.height) enemyLasers.splice(i, 1);
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i]; p.x += p.vx; p.y += p.vy; p.alpha -= p.decay;
+        if (p.alpha <= 0) particles.splice(i, 1);
+    }
+
+    for (let i = powerUps.length - 1; i >= 0; i--) {
+        powerUps[i].y += 2.5;
+        if (powerUps[i].x < player.x + player.w && powerUps[i].x + powerUps[i].w > player.x && powerUps[i].y < player.y + player.h && powerUps[i].y + powerUps[i].h > player.y) {
+            player.powerUpTimer = 450; createExplosion(powerUps[i].x + 12, powerUps[i].y + 12, "#33ff33", 8);
+            powerUps.splice(i, 1); continue;
+        }
+        if (powerUps[i].y > canvas.height) powerUps.splice(i, 1);
+    }
+
+    if (boss) {
+        if (boss.y < boss.targetY) boss.y += 2;
+        else {
+            boss.x += boss.speedX * boss.direction;
+            if (boss.x <= 15 || boss.x + boss.w >= canvas.width - 15) boss.direction *= -1;
+            boss.shootCooldown--;
+            if (boss.shootCooldown <= 0) {
+                enemyLasers.push({ x: boss.x + boss.w/2 - 6, y: boss.y + boss.h, r: 6, speed: boss.bulletSpeed });
+                boss.shootCooldown = 75;
+            }
+        }
+
+        for (let l = lasers.length - 1; l >= 0; l--) {
+            if (lasers[l].x < boss.x + boss.w && lasers[l].x + lasers[l].w > boss.x && lasers[l].y < boss.y + boss.h && lasers[l].y > boss.y) {
+                createExplosion(lasers[l].x, lasers[l].y, "#ffcc00", 4); lasers.splice(l, 1); boss.hp--; score += 50;
+                if (boss.hp <= 0) { createExplosion(boss.x + boss.w/2, boss.y + boss.h/2, "#ff1144", 40); boss = null; score += 500; enemyLasers = []; levelUp(); }
+                break;
+            }
+        }
+    }
+
+    let shiftDown = false;
+    enemies.forEach(enemy => { enemy.x += enemySpeedX * enemyDirection; if (enemy.x <= 0 || enemy.x + enemy.w >= canvas.width) shiftDown = true; });
+
+    if (shiftDown && enemies.length > 0) {
+        enemyDirection *= -1;
+        enemies.forEach(enemy => {
+            enemy.y += enemyDropY;
+            if (enemy.y + enemy.h >= player.y) {
+                lives--; createExplosion(player.x + player.w/2, player.y + player.h/2, "#00ffcc", 30); enemies.length = 0;
+                if (lives <= 0) triggerGameOver(); else spawnEnemies();
+            }
+        });
+    }
+
+    for (let l = lasers.length - 1; l >= 0; l--) {
+        for (let e = enemies.length - 1; e >= 0; e--) {
+            if (lasers[l] && lasers[l].x < enemies[e].x + enemies[e].w && lasers[l].x + lasers[l].w > enemies[e].x && lasers[l].y < enemies[e].y + enemies[e].h && lasers[l].y + lasers[l].h > enemies[e].y) {
+                let enemyColor = "#ff3355"; if (enemies[e].rowType === 1) enemyColor = "#ff9933"; if (enemies[e].rowType > 1) enemyColor = "#9933ff";
+                createExplosion(enemies[e].x + 17, enemies[e].y + 15, enemyColor, 15);
+                if (Math.random() < 0.18) powerUps.push({ x: enemies[e].x, y: enemies[e].y, w: 25, h: 25 });
+                enemies.splice(e, 1); lasers.splice(l, 1); score += 100; break;
+            }
+        }
+    }
+
+    if (enemies.length === 0 && !boss) levelUp();
+}
+
+function levelUp() {
+    level++; enemySpeedX = 1.5 + (level * 0.3);
+    let currentStyle = levelColors[Math.min(level - 1, levelColors.length - 1)];
+    canvas.style.borderColor = currentStyle ? currentStyle.border : "#33ff33";
+    if (level % 5 === 0) spawnBoss(); else spawnEnemies();
+}
+
+// Desenho
+function draw() {
+    let currentStyle = levelColors[Math.min(level - 1, levelColors.length - 1)] || levelColors[0];
+    let gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    gradient.addColorStop(0, "#010105"); gradient.addColorStop(1, currentStyle.bottom);
+    ctx.fillStyle = gradient; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#ffffff"; stars.forEach(star => ctx.fillRect(star.x, star.y, star.size, star.size));
+    particles.forEach(p => { ctx.save(); ctx.globalAlpha = p.alpha; ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); ctx.restore(); });
+
+    // Jogador
+    let px = player.x, py = player.y, pw = player.w, ph = player.h;
+    ctx.fillStyle = Math.random() > 0.5 ? "#ff3300" : "#ff9900"; ctx.fillRect(px + 12, py + ph - 5, 6, 12); ctx.fillRect(px + pw - 18, py + ph - 5, 6, 12);
+    ctx.fillStyle = "#00ccff";
+    ctx.beginPath(); ctx.moveTo(px, py + ph); ctx.lineTo(px - 8, py + ph - 15); ctx.lineTo(px + 10, py + ph - 10); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(px + pw, py + ph); ctx.lineTo(px + pw + 8, py + ph - 15); ctx.lineTo(px + pw - 10, py + ph - 10); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#e6f7ff";
+    ctx.beginPath(); ctx.moveTo(px + pw / 2, py); ctx.lineTo(px + 8, py + ph - 10); ctx.lineTo(px + pw / 2, py + ph - 5); ctx.lineTo(px + pw - 8, py + ph - 10); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = player.powerUpTimer > 0 ? "#33ff33" : currentStyle.border;
+    ctx.beginPath(); ctx.moveTo(px + 8, py + ph - 25); ctx.lineTo(px - 5, py + ph - 8); ctx.lineTo(px + 15, py + ph - 12); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(px + pw - 8, py + ph - 25); ctx.lineTo(px + pw + 5, py + ph - 8); ctx.lineTo(px + pw - 15, py + ph - 12); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ffcc00"; ctx.beginPath(); ctx.moveTo(px + pw / 2, py + 12); ctx.lineTo(px + pw / 2 - 5, py + 28); ctx.lineTo(px + pw / 2 + 5, py + 28); ctx.closePath(); ctx.fill();
+
+    lasers.forEach(laser => { ctx.fillStyle = player.powerUpTimer > 0 ? "#33ff33" : "#ff0055"; ctx.fillRect(laser.x, laser.y, laser.w, laser.h); });
+
+    enemyLasers.forEach(el => { ctx.fillStyle = "#ffcc00"; ctx.beginPath(); ctx.arc(el.x + el.r, el.y + el.r, el.r, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(el.x + el.r, el.y + el.r, el.r/2, 0, Math.PI * 2); ctx.fill(); });
+
+    powerUps.forEach(p => { ctx.fillStyle = "#33ff33"; ctx.fillRect(p.x, p.y, p.w, p.h); ctx.fillStyle = "#000000"; ctx.font = "bold 10px sans-serif"; ctx.fillText("2X", p.x + 6, p.y + 16); });
+
+    if (boss) {
+        ctx.fillStyle = "#ff1144"; ctx.fillRect(boss.x, boss.y, boss.w, boss.h);
+        ctx.fillStyle = "#550011"; ctx.fillRect(boss.x + 20, boss.y + 20, boss.w - 40, boss.h - 40);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(boss.x + 35, boss.y + 35, 12, 12); ctx.fillRect(boss.x + boss.w - 47, boss.y + 35, 12, 12);
+        ctx.fillStyle = "#222222"; ctx.fillRect(canvas.width / 2 - 150, 25, 300, 12);
+        ctx.fillStyle = "#ff0000"; let hpWidth = (boss.hp / boss.maxHp) * 300; ctx.fillRect(canvas.width / 2 - 150, 25, hpWidth, 12);
+    }
+
+    enemies.forEach(enemy => {
+        if (enemy.rowType === 0) ctx.fillStyle = "#ff3355"; else if (enemy.rowType === 1) ctx.fillStyle = "#ff9933"; else ctx.fillStyle = "#9933ff";
+        ctx.fillRect(enemy.x + 4, enemy.y + 4, enemy.w - 8, enemy.h - 8);
+        ctx.fillRect(enemy.x, enemy.y + 12, 4, 8); ctx.fillRect(enemy.x + enemy.w - 4, enemy.y + 12, 4, 8);
+    });
+
+    // HUD (Ajustado para tamanho mobile)
+    ctx.fillStyle = "#ffffff"; ctx.font = "14px monospace"; ctx.textAlign = "left";
+    ctx.fillText(`PONTOS: ${score}`, 15, 30);
+    ctx.fillText(`NÍVEL: ${level}`, canvas.width - 110, 30);
+    ctx.fillStyle = "#ff3366"; let lifeString = ""; for(let i=0; i<lives; i++) lifeString += "❤️";
+    ctx.fillText(`VIDAS: ${lifeString}`, 15, 55);
+
+    if (player.powerUpTimer > 0) { ctx.fillStyle = "#33ff33"; ctx.fillText(`2X: ${Math.ceil(player.powerUpTimer / 60)}s`, 15, 80); }
+}
+
+function gameLoop() { update(); draw(); requestAnimationFrame(gameLoop); }
+gameLoop();
+</script>
+</body>
+</html>
